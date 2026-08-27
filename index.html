@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="icon" href="data:,">
 <title>Scientific Graphing Studio v7.0</title>
 <style>
 :root{
@@ -1671,10 +1672,33 @@ All measured points between each pair are used for a least-squares best-fit line
 <script>
 const NS='http://www.w3.org/2000/svg';
 const colors=['#3157d5','#dc2626','#059669','#d97706','#7c3aed','#0891b2','#db2777','#475569'];
+
+// ===== Cross-browser UUID helper =====
+function sgsUUID(){
+ try{
+  if(globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'){
+   return globalThis.sgsUUID();
+  }
+  if(globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function'){
+   const b=new Uint8Array(16);
+   globalThis.crypto.getRandomValues(b);
+   b[6]=(b[6]&0x0f)|0x40;
+   b[8]=(b[8]&0x3f)|0x80;
+   const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
+   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+  }
+ }catch(_){}
+ return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
+  const r=Math.random()*16|0;
+  const v=c==='x'?r:(r&0x3|0x8);
+  return v.toString(16);
+ });
+}
+
 let project={
  version:'7.0',title:'Experimental Data',xLabel:'x',yLabel:'y',xUnit:'',yUnit:'',
  series:[
-  {id:crypto.randomUUID(),name:'Series 1',visible:true,color:colors[0],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
+  {id:sgsUUID(),name:'Series 1',visible:true,color:colors[0],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
    data:[{x:0,y:0,dx:'',dy:''},{x:20,y:18,dx:'',dy:''},{x:40,y:31,dx:'',dy:''},{x:60,y:42,dx:'',dy:''},{x:80,y:50,dx:'',dy:''},{x:100,y:56,dx:'',dy:''},{x:120,y:60,dx:'',dy:''}]}
  ],
  activeSeries:0,view:null,analysis:{},annotations:[],readOffs:[],history:[],pipeline:[],legend:{show:true,x:760,y:78},activity:{title:'',instructions:'',restrictions:{},appliedAt:null},science:{subject:null,module:null,derived:{},acidBase:{showIndicators:false},redox:{},potentiometric:{}},presentation:{showLegend:true,showLabels:true,showPoints:true,showFits:true,showAxes:true,showGrid:true,labelPositions:{},labelText:{},labelStyle:{fontSize:12,textColor:'#111827',background:'#fff7cc',border:'#cbd5e1'}},exercise:{hidden:false,prompt:''},
@@ -1737,7 +1761,7 @@ function excludeSelectedPoints(){
 function includeAllPoints(){pushUndo();active().data.forEach(r=>r.excluded=false);renderTable();plot();scheduleAutosave()}
 function addRow(){active().data.push({x:'',y:'',dx:'',dy:'',label:'',excluded:false});renderTable()}
 function removeRow(i){active().data.splice(i,1);renderTable();renderSeries();plot()}
-function addSeries(){project.series.push({id:crypto.randomUUID(),name:`Series ${project.series.length+1}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,data:[]});project.activeSeries=project.series.length-1;renderSeries();renderTable();plot()}
+function addSeries(){project.series.push({id:sgsUUID(),name:`Series ${project.series.length+1}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,data:[]});project.activeSeries=project.series.length-1;renderSeries();renderTable();plot()}
 function deleteActiveSeries(){if(project.series.length===1)return;project.series.splice(project.activeSeries,1);project.activeSeries=Math.max(0,project.activeSeries-1);renderSeries();renderTable();plot()}
 function sortData(){active().data.sort((a,b)=>(num(a.x)??Infinity)-(num(b.x)??Infinity));renderTable();plot()}
 function parsePaste(){const out=[];$('pasteArea').value.trim().split(/\r?\n/).filter(Boolean).forEach(line=>{const p=line.trim().split(/\t|,|;|\s+/).map(Number);if(Number.isFinite(p[0])&&Number.isFinite(p[1]))out.push({x:p[0],y:p[1],dx:Number.isFinite(p[2])?p[2]:'',dy:Number.isFinite(p[3])?p[3]:'',excluded:false})});if(out.length){active().data=out;active().rawData=JSON.parse(JSON.stringify(out));active().source={kind:'pasted-data',importedAt:new Date().toISOString()};clearModuleDerivedStateForNewData();renderTable();renderSeries();plot();scheduleAutosave()}}
@@ -2308,8 +2332,8 @@ function updateSelectedCount(){if($('selectedCount'))$('selectedCount').textCont
 function fitSelectedPoints(){const pts=selectedPoints.filter(q=>q.p).map(q=>q.p);if(pts.length<2){$('toolResult').textContent='Select at least two points first.';return}const f=linearFit(pts);if(!f)return;fitResult=f;analysisResults=[f];$('toolResult').textContent=`Linear fit to ${pts.length} selected points:\n${f.equation}\nR² = ${fmt(f.r2,8)}`;logAction(`Fitted ${pts.length} selected points: ${f.equation}`);plot()}
 function fitDragRegion(){if(!dragRegion)return;const a=Math.min(dragRegion.x1,dragRegion.x2),b=Math.max(dragRegion.x1,dragRegion.x2),pts=clean().filter(p=>p.x>=a&&p.x<=b);if(pts.length<2){$('toolResult').textContent='Drag a wider region containing at least two points.';return}regionFitResult={min:a,max:b,fit:linearFit(pts),n:pts.length};$('toolResult').textContent=`Region ${fmt(a)} to ${fmt(b)}\nPoints: ${pts.length}\n${regionFitResult.fit.equation}\nR² = ${fmt(regionFitResult.fit.r2,8)}`;logAction(`Drag-fit region ${fmt(a)}–${fmt(b)} (${pts.length} points)`);plot()}
 function autoTwoLineFit(){const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<5){$('toolResult').textContent='Automatic two-line fitting needs at least five points.';return}let best=null;for(let k=2;k<=pts.length-2;k++){const a=linearFit(pts.slice(0,k)),b=linearFit(pts.slice(k));if(!a||!b||Math.abs(a.m-b.m)<1e-12)continue;const s=a.sse+b.sse;if(!best||s<best.sse){const x=(b.b-a.b)/(a.m-b.m),y=a.m*x+a.b;best={f1:a,f2:b,k,sse:s,x,y,n1:k,n2:pts.length-k}}}if(!best)return;intersectionResult=best;selectedPoints=[];$('toolResult').textContent=`AUTO TWO-LINE FIT\nRegion 1 points: ${best.n1}\n${best.f1.equation}\nRegion 2 points: ${best.n2}\n${best.f2.equation}\nIntersection: x=${fmt(best.x,8)}, y=${fmt(best.y,8)}\nCombined SSE=${fmt(best.sse,8)}`;logAction(`Automatic two-line fit; intersection x=${fmt(best.x)}`);plot()}
-function createDerivativeSeries(){const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<3)return;let out=[];if(fitResult?.predict){for(const p of pts){const h=Math.max(1e-7,(Math.max(...pts.map(q=>q.x))-Math.min(...pts.map(q=>q.x)))*1e-5),y=(fitResult.predict(p.x+h)-fitResult.predict(p.x-h))/(2*h);if(Number.isFinite(y))out.push({x:p.x,y,dx:'',dy:''})}}else{for(let i=1;i<pts.length-1;i++){const y=(pts[i+1].y-pts[i-1].y)/(pts[i+1].x-pts[i-1].x);out.push({x:pts[i].x,y,dx:'',dy:''})}}if(out.length<2)return;pushUndo();project.series.push({id:crypto.randomUUID(),name:`d(${active().name})/dx`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});project.activeSeries=project.series.length-1;renderSeries();renderTable();logAction('Created derivative series');plot();scheduleAutosave()}
-function createIntegralSeries(){const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<2)return;let area=0,out=[{x:pts[0].x,y:0,dx:'',dy:''}];for(let i=1;i<pts.length;i++){area+=(pts[i].x-pts[i-1].x)*(pts[i].y+pts[i-1].y)/2;out.push({x:pts[i].x,y:area,dx:'',dy:''})}pushUndo();project.series.push({id:crypto.randomUUID(),name:`∫ ${active().name} dx`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});project.activeSeries=project.series.length-1;renderSeries();renderTable();logAction('Created cumulative integral series');plot();scheduleAutosave()}
+function createDerivativeSeries(){const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<3)return;let out=[];if(fitResult?.predict){for(const p of pts){const h=Math.max(1e-7,(Math.max(...pts.map(q=>q.x))-Math.min(...pts.map(q=>q.x)))*1e-5),y=(fitResult.predict(p.x+h)-fitResult.predict(p.x-h))/(2*h);if(Number.isFinite(y))out.push({x:p.x,y,dx:'',dy:''})}}else{for(let i=1;i<pts.length-1;i++){const y=(pts[i+1].y-pts[i-1].y)/(pts[i+1].x-pts[i-1].x);out.push({x:pts[i].x,y,dx:'',dy:''})}}if(out.length<2)return;pushUndo();project.series.push({id:sgsUUID(),name:`d(${active().name})/dx`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});project.activeSeries=project.series.length-1;renderSeries();renderTable();logAction('Created derivative series');plot();scheduleAutosave()}
+function createIntegralSeries(){const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<2)return;let area=0,out=[{x:pts[0].x,y:0,dx:'',dy:''}];for(let i=1;i<pts.length;i++){area+=(pts[i].x-pts[i-1].x)*(pts[i].y+pts[i-1].y)/2;out.push({x:pts[i].x,y:area,dx:'',dy:''})}pushUndo();project.series.push({id:sgsUUID(),name:`∫ ${active().name} dx`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});project.activeSeries=project.series.length-1;renderSeries();renderTable();logAction('Created cumulative integral series');plot();scheduleAutosave()}
 function linearUncertaintyAnalysis(){const pts=analysisClean();const f=linearFit(pts);if(!f||pts.length<3){$('linearUncertaintyResult').textContent='Need at least three non-degenerate points.';return}const n=pts.length,xbar=pts.reduce((s,p)=>s+p.x,0)/n,Sxx=pts.reduce((s,p)=>s+(p.x-xbar)**2,0),s=Math.sqrt(f.sse/(n-2)),sem=s/Math.sqrt(Sxx),seb=s*Math.sqrt(1/n+xbar*xbar/Sxx);$('linearUncertaintyResult').textContent=`${f.equation}\nSlope m = ${fmt(f.m,8)} ± ${fmt(sem,8)} (1σ)\nIntercept b = ${fmt(f.b,8)} ± ${fmt(seb,8)} (1σ)\nApprox. 95% slope interval: ${fmt(f.m-1.96*sem,8)} to ${fmt(f.m+1.96*sem,8)}\nResidual standard error = ${fmt(s,8)}`;logAction('Calculated linear slope/intercept uncertainty')}
 function gradientUncertaintyLines(){const pts=[...analysisClean()].sort((a,b)=>a.x-b.x);if(pts.length<2)return;const a=pts[0],b=pts[pts.length-1],dy1=a.dy||0,dy2=b.dy||0;if(b.x===a.x)return;const slopes=[((b.y+dy2)-(a.y-dy1))/(b.x-a.x),((b.y-dy2)-(a.y+dy1))/(b.x-a.x)],mmax=Math.max(...slopes),mmin=Math.min(...slopes),mbest=(b.y-a.y)/(b.x-a.x);gradientBounds={a,b,mmax,mmin,bmax:(a.y-dy1)-mmax*a.x,bmin:(a.y+dy1)-mmin*a.x};$('gradientUncertaintyResult').textContent=`Endpoint gradient = ${fmt(mbest,8)}\nSteepest compatible gradient ≈ ${fmt(mmax,8)}\nShallowest compatible gradient ≈ ${fmt(mmin,8)}\nHalf-range uncertainty ≈ ±${fmt((mmax-mmin)/2,8)}`;logAction('Calculated max/min endpoint gradient bounds');plot()}
 
@@ -2422,7 +2446,7 @@ function createReadOff(){
  const xUnit=project.xUnit||'',yUnit=project.yUnit||'';
  const defaultLabel=`${project.xLabel||'x'} = ${fmt(result.x,7)}${xUnit?' '+xUnit:''}, ${project.yLabel||'y'} = ${fmt(result.y,7)}${yUnit?' '+yUnit:''}`;
  const ro={
-  id:crypto.randomUUID(),x:result.x,y:result.y,
+  id:sgsUUID(),x:result.x,y:result.y,
   direction,reference,method:result.method,
   label:custom||defaultLabel,
   showH:$('readOffShowH').checked,
@@ -2825,7 +2849,7 @@ function openRelationshipComparison(){
 
 function createRecommendedLinearisation(){
  const r=relationshipRecommendation;if(!r){runRelationshipInvestigator();if(!relationshipRecommendation)return}prepareRelationshipWorkspace(relationshipRecommendation);const c=relationshipRecommendation.candidate;if(!c.linearise||!relationshipRecommendation.linData){$('relationshipLinearisation').textContent=`${c.name} does not have a single recommended straight-line transformation in this laboratory. Use the direct model fit and residuals instead.`;return}
- const base=active(),meta={xLabel:project.xLabel,yLabel:project.yLabel};pushUndo();const data=relationshipRecommendation.linData.map(p=>({x:p.x,y:p.y,dx:'',dy:'',excluded:false}));project.series.push({id:crypto.randomUUID(),name:`${c.linName} — ${base.name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,relationshipDerived:true,sourceSeriesId:base.id,relationshipId:c.id,data});project.activeSeries=project.series.length-1;project.xLabel=c.xLabel?c.xLabel(meta):'Transformed x';project.yLabel=c.yLabel?c.yLabel(meta):'Transformed y';project.xUnit='';project.yUnit='';project.title=`${c.name} Linearisation`;if($('title'))$('title').value=project.title;if($('presentationTitle'))$('presentationTitle').value=project.title;fitResult=linearFit(analysisClean());analysisResults=fitResult?[fitResult]:[];renderSeries();renderTable();plot();scheduleAutosave();$('relationshipLinearisation').textContent=`Created ${c.linName} as a new series.\nOriginal data were preserved.\nLinear fit: ${fitResult?.equation||'—'}\nR² = ${fitResult?fmt(fitResult.r2,8):'—'}`;
+ const base=active(),meta={xLabel:project.xLabel,yLabel:project.yLabel};pushUndo();const data=relationshipRecommendation.linData.map(p=>({x:p.x,y:p.y,dx:'',dy:'',excluded:false}));project.series.push({id:sgsUUID(),name:`${c.linName} — ${base.name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,relationshipDerived:true,sourceSeriesId:base.id,relationshipId:c.id,data});project.activeSeries=project.series.length-1;project.xLabel=c.xLabel?c.xLabel(meta):'Transformed x';project.yLabel=c.yLabel?c.yLabel(meta):'Transformed y';project.xUnit='';project.yUnit='';project.title=`${c.name} Linearisation`;if($('title'))$('title').value=project.title;if($('presentationTitle'))$('presentationTitle').value=project.title;fitResult=linearFit(analysisClean());analysisResults=fitResult?[fitResult]:[];renderSeries();renderTable();plot();scheduleAutosave();$('relationshipLinearisation').textContent=`Created ${c.linName} as a new series.\nOriginal data were preserved.\nLinear fit: ${fitResult?.equation||'—'}\nR² = ${fitResult?fmt(fitResult.r2,8):'—'}`;
 }
 function showRecommendedResiduals(){const r=relationshipRecommendation;if(!r){runRelationshipInvestigator();if(!relationshipRecommendation)return}fitResult=r.fit||r.linFit||null;if(!fitResult){$('relationshipInterpretation').textContent='No fitted model is available for residual analysis.';return}$('showResiduals').checked=true;plot();$('relationshipInterpretation').textContent=`Residuals enabled for ${r.candidate.name}.\nLook for random scatter about zero. Curvature or long runs of residuals with the same sign suggest the model is missing systematic behavior.`}
 function runLinearisationLaboratory(){
@@ -3627,7 +3651,7 @@ function activateModuleGraphTool(tool,message){
 function addModuleDerivedSeries(name,data){
  if(!data||data.length<2){moduleResult('Not enough points to create the derived series.');return}
  pushUndo();const old=project.activeSeries;
- project.series.push({id:crypto.randomUUID(),name,visible:true,color:colors[project.series.length%colors.length],connect:true,marker:'circle',markerSize:4,lineWidth:1.5,lineStyle:'solid',opacity:1,data:data.map(p=>({x:p.x,y:p.y,dx:'',dy:'',excluded:false}))});
+ project.series.push({id:sgsUUID(),name,visible:true,color:colors[project.series.length%colors.length],connect:true,marker:'circle',markerSize:4,lineWidth:1.5,lineStyle:'solid',opacity:1,data:data.map(p=>({x:p.x,y:p.y,dx:'',dy:'',excluded:false}))});
  project.activeSeries=old;renderSeries();renderTable();plot();scheduleAutosave();logAction(`Created module derived series: ${name}`);
 }
 function moduleDerivative(order=1){
@@ -3854,7 +3878,7 @@ function moduleAction(id){
   shmFit:()=>moduleSHMFit(),
   gradientMeaning:()=>{interpretCurrentGradient();moduleResult($('gradientInterpretation').textContent)},
   abAnalyze:()=>{analyzeAcidBaseExperimental();moduleResult($('acidBaseResults').textContent)},
-  abMark:()=>{const eq=project.science?.acidBase?.experimental||analyzeAcidBaseExperimental();if(eq){project.annotations=project.annotations||[];project.annotations=project.annotations.filter(a=>a.source!=='acidBaseEquivalence');project.annotations.push({id:crypto.randomUUID(),type:'vline',x:eq.ve,text:'Equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'acidBaseEquivalence'});renderAnnotationList();plot();moduleResult(`Equivalence point marked at ${fmt(eq.ve,8)} cm³.`)}},
+  abMark:()=>{const eq=project.science?.acidBase?.experimental||analyzeAcidBaseExperimental();if(eq){project.annotations=project.annotations||[];project.annotations=project.annotations.filter(a=>a.source!=='acidBaseEquivalence');project.annotations.push({id:sgsUUID(),type:'vline',x:eq.ve,text:'Equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'acidBaseEquivalence'});renderAnnotationList();plot();moduleResult(`Equivalence point marked at ${fmt(eq.ve,8)} cm³.`)}},
   abHalf:()=>moduleAcidHalf(),
   abIndicators:()=>{toggleAcidBaseIndicators();moduleResult(`Indicator-range overlay ${project.science?.acidBase?.showIndicators?'shown':'hidden'}.`)},
   abConcentration:()=>{const eq=project.science?.acidBase?.experimental||analyzeAcidBaseExperimental();if(eq){const c=acidBaseConcentrationFromVe(eq.ve);moduleResult(c===null?'Enter titrant concentration, analyte volume, and stoichiometry in Acid–Base Titration Setup.':`Analyte concentration ≈ ${fmt(c,10)} mol dm⁻³\nUsing equivalence volume ${fmt(eq.ve,8)} cm³.`)}},
@@ -4398,7 +4422,7 @@ function analyzeAcidBaseExperimental(){
  const st=acidBaseState();st.experimental=eq;st.lastConcentration=Ca;st.indicators=assess;
  // Add/update an equivalence marker without duplicating endlessly.
  project.annotations=project.annotations||[];project.annotations=project.annotations.filter(a=>a.source!=='acidBaseEquivalence');
- project.annotations.push({id:crypto.randomUUID(),type:'vline',x:eq.ve,text:'Equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'acidBaseEquivalence'});
+ project.annotations.push({id:sgsUUID(),type:'vline',x:eq.ve,text:'Equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'acidBaseEquivalence'});
  renderAnnotationList();plot();logAction(`Acid–base endpoint analysis: Ve ≈ ${fmt(eq.ve,6)} cm³`);
  return eq;
 }
@@ -4440,7 +4464,7 @@ function generateAcidBaseTheory(){
  const Ve=Ca*Va/Ct,maxV=Ve*1.6,n=181,data=[];
  for(let i=0;i<n;i++){const v=maxV*i/(n-1),ph=acidBaseTheoryPH(system,Ca,Va,Ct,v,K);if(Number.isFinite(ph))data.push({x:v,y:Math.max(0,Math.min(14,ph)),dx:'',dy:'',excluded:false})}
  project.series=project.series.filter(s=>!s.acidBaseTheory);
- project.series.push({id:crypto.randomUUID(),name:'Acid–base theoretical curve',visible:true,color:'#7c3aed',connect:true,marker:'circle',markerSize:2,lineWidth:2,lineStyle:'solid',opacity:.9,theory:true,acidBaseTheory:true,data});
+ project.series.push({id:sgsUUID(),name:'Acid–base theoretical curve',visible:true,color:'#7c3aed',connect:true,marker:'circle',markerSize:2,lineWidth:2,lineStyle:'solid',opacity:.9,theory:true,acidBaseTheory:true,data});
  acidBaseState().theoreticalVe=Ve;renderSeries();plot();logAction(`Generated acid–base theoretical curve; Ve = ${fmt(Ve,6)} cm³`);
 }
 function removeAcidBaseTheory(){
@@ -4544,7 +4568,7 @@ function analyzeRedoxExperimental(){
 function markPrimaryRedoxEndpoint(){
  const ep=project.science?.redox?.endpoint;if(!ep)return;
  project.annotations=project.annotations||[];project.annotations=project.annotations.filter(a=>a.source!=='redoxEndpoint');
- project.annotations.push({id:crypto.randomUUID(),type:'vline',x:ep.x,text:'Redox equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'redoxEndpoint'});
+ project.annotations.push({id:sgsUUID(),type:'vline',x:ep.x,text:'Redox equivalence',fontSize:11,bold:true,italic:false,locked:false,source:'redoxEndpoint'});
  renderAnnotationList();plot();
 }
 function nernstPotential(E0,n,ratio){
@@ -4567,7 +4591,7 @@ function generateRedoxTheory(){
   data.push({x:v,y:$('redoxPotentialUnit').value==='mV'?1000*E:E,dx:'',dy:'',excluded:false});
  }
  project.series=project.series.filter(s=>!s.redoxTheory);
- project.series.push({id:crypto.randomUUID(),name:'Redox theoretical curve',visible:true,color:'#9333ea',connect:true,marker:'circle',markerSize:2,lineWidth:2,lineStyle:'solid',opacity:.9,theory:true,redoxTheory:true,data});
+ project.series.push({id:sgsUUID(),name:'Redox theoretical curve',visible:true,color:'#9333ea',connect:true,marker:'circle',markerSize:2,lineWidth:2,lineStyle:'solid',opacity:.9,theory:true,redoxTheory:true,data});
  renderSeries();plot();logAction(`Generated simple redox theoretical curve; Ve = ${fmt(Ve,6)} cm³`);
 }
 function removeRedoxTheory(){project.series=project.series.filter(s=>!s.redoxTheory);renderSeries();plot();scheduleAutosave()}
@@ -4586,7 +4610,7 @@ function analyzePotentiometricExperimental(){
 function markPotentiometricEndpoints(){
  let eps=project.science?.potentiometric?.endpoints;if(!eps?.length)eps=analyzePotentiometricExperimental();if(!eps?.length)return;
  project.annotations=project.annotations||[];project.annotations=project.annotations.filter(a=>a.source!=='potEndpoint');
- eps.forEach((e,i)=>project.annotations.push({id:crypto.randomUUID(),type:'vline',x:e.x,text:`Endpoint ${i+1}`,fontSize:10,bold:i===0,italic:false,locked:false,source:'potEndpoint'}));
+ eps.forEach((e,i)=>project.annotations.push({id:sgsUUID(),type:'vline',x:e.x,text:`Endpoint ${i+1}`,fontSize:10,bold:i===0,italic:false,locked:false,source:'potEndpoint'}));
  renderAnnotationList();plot();
 }
 
@@ -4765,7 +4789,7 @@ function toggleDark(){document.body.classList.toggle('dark');localStorage.setIte
 
 // ----- Series and calculated data tools -----
 function duplicateSeries(){
- pushUndo();const s=JSON.parse(JSON.stringify(active()));s.id=crypto.randomUUID();s.name+=' copy';s.color=colors[project.series.length%colors.length];
+ pushUndo();const s=JSON.parse(JSON.stringify(active()));s.id=sgsUUID();s.name+=' copy';s.color=colors[project.series.length%colors.length];
  project.series.push(s);project.activeSeries=project.series.length-1;renderSeries();renderTable();plot();scheduleAutosave();
 }
 function toggleConnect(){pushUndo();active().connect=!active().connect;plot();scheduleAutosave()}
@@ -4785,7 +4809,7 @@ function meanVisibleSeries(){
   out.push({x:+x,y:mean,dx:'',dy:sd});
  });
  if(!out.length){alert('Visible series need matching x-values.');return}
- pushUndo();project.series.push({id:crypto.randomUUID(),name:'Mean ± SD',visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});
+ pushUndo();project.series.push({id:sgsUUID(),name:'Mean ± SD',visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});
  project.activeSeries=project.series.length-1;renderSeries();renderTable();plot();scheduleAutosave();
 }
 
@@ -4923,7 +4947,7 @@ function createQuantityAwareSeries(){
   if(out.length<2)throw Error('The formulas produced fewer than two valid rows.');
   const xName=$('fbXName').value.trim()||'Derived X',yName=$('fbYName').value.trim()||'Derived Y';
   const xUnit=$('fbXExpectedUnit').value.trim()||ax.unit,yUnit=$('fbYExpectedUnit').value.trim()||ay.unit;
-  pushUndo();project.series.push({id:crypto.randomUUID(),name:`${active().name} — ${xName} vs ${yName}`,visible:true,color:colors[project.series.length%colors.length],connect:false,data:out,
+  pushUndo();project.series.push({id:sgsUUID(),name:`${active().name} — ${xName} vs ${yName}`,visible:true,color:colors[project.series.length%colors.length],connect:false,data:out,
    quantityMeta:{x:{name:xName,expression:$('fbXExpr').value,dimension:ax.dim,unit:xUnit},y:{name:yName,expression:$('fbYExpr').value,dimension:ay.dim,unit:yUnit},sourceSeriesId:active().id}});
   project.activeSeries=project.series.length-1;project.xLabel=xName;project.yLabel=yName;project.xUnit=xUnit;project.yUnit=yUnit;
   $('xLabel').value=xName;$('yLabel').value=yName;$('xUnit').value=xUnit;$('yUnit').value=yUnit;
@@ -4945,7 +4969,7 @@ function createCalculatedSeries(){
   out.push({x,y,dx,dy});
  });
  if(out.length<2){alert('Transformation produced fewer than two valid points.');return}
- pushUndo();project.series.push({id:crypto.randomUUID(),name:`${active().name} — ${name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,data:out});
+ pushUndo();project.series.push({id:sgsUUID(),name:`${active().name} — ${name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,data:out});
  project.activeSeries=project.series.length-1;logAction(`Created transformed series: ${name}`);renderSeries();renderTable();plot();scheduleAutosave();
 }
 function removeInvalidRows(){pushUndo();active().data=active().data.filter(r=>num(r.x)!==null&&num(r.y)!==null);renderTable();renderSeries();plot();scheduleAutosave()}
@@ -4956,7 +4980,7 @@ function removeDuplicateX(){
 function movingAverage(){
  const pts=[...clean()].sort((a,b)=>a.x-b.x);if(pts.length<3)return;pushUndo();
  const out=pts.map((p,i)=>{if(i===0||i===pts.length-1)return{x:p.x,y:p.y,dx:'',dy:''};return{x:p.x,y:(pts[i-1].y+p.y+pts[i+1].y)/3,dx:'',dy:''}});
- project.series.push({id:crypto.randomUUID(),name:`${active().name} — moving average`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});
+ project.series.push({id:sgsUUID(),name:`${active().name} — moving average`,visible:true,color:colors[project.series.length%colors.length],connect:true,data:out});
  project.activeSeries=project.series.length-1;renderSeries();renderTable();plot();scheduleAutosave();
 }
 function roundActive(){
@@ -5181,7 +5205,7 @@ function saveScientificAnnotation(){
   if(a)Object.assign(a,props);
  }else if(scientificAnnotationEditorState.pending){
   project.annotations=project.annotations||[];
-  project.annotations.push({id:crypto.randomUUID(),locked:false,...scientificAnnotationEditorState.pending,...props});
+  project.annotations.push({id:sgsUUID(),locked:false,...scientificAnnotationEditorState.pending,...props});
  }
  renderAnnotationList();refreshObjectSelect();plot();scheduleAutosave();
  closeScientificAnnotationEditor();
@@ -5377,7 +5401,7 @@ function loadLocalTemplate(i){let arr=JSON.parse(localStorage.getItem('sgs-v4-te
 function deleteLocalTemplate(i){let arr=JSON.parse(localStorage.getItem('sgs-v4-templates')||'[]');arr.splice(i,1);localStorage.setItem('sgs-v4-templates',JSON.stringify(arr));renderLocalTemplates()}
 
 function theorySeries(){return project.series.find(s=>s.theory)}
-function updateTheorySeries(){try{const fn=compileCustom($('sandboxExpr').value),xmin=+$('sandboxXMin').value,xmax=+$('sandboxXMax').value,a=+$('slideANum').value,b=+$('slideBNum').value,c=+$('slideCNum').value,d=+$('slideDNum').value;if(!(xmax>xmin))return;let out=[];for(let i=0;i<=240;i++){const x=xmin+(xmax-xmin)*i/240,y=fn(x,a,b,c,d);if(Number.isFinite(y))out.push({x,y,dx:'',dy:''})}let s=theorySeries();if(!s){s={id:crypto.randomUUID(),name:'Theory',visible:true,color:'#111827',connect:true,theory:true,data:out};project.series.push(s)}else s.data=out;s.name=`Theory: ${$('sandboxExpr').value}`;renderSeries();logAction('Updated theoretical function curve');plot();scheduleAutosave()}catch(e){alert('Function error: '+e.message)}}
+function updateTheorySeries(){try{const fn=compileCustom($('sandboxExpr').value),xmin=+$('sandboxXMin').value,xmax=+$('sandboxXMax').value,a=+$('slideANum').value,b=+$('slideBNum').value,c=+$('slideCNum').value,d=+$('slideDNum').value;if(!(xmax>xmin))return;let out=[];for(let i=0;i<=240;i++){const x=xmin+(xmax-xmin)*i/240,y=fn(x,a,b,c,d);if(Number.isFinite(y))out.push({x,y,dx:'',dy:''})}let s=theorySeries();if(!s){s={id:sgsUUID(),name:'Theory',visible:true,color:'#111827',connect:true,theory:true,data:out};project.series.push(s)}else s.data=out;s.name=`Theory: ${$('sandboxExpr').value}`;renderSeries();logAction('Updated theoretical function curve');plot();scheduleAutosave()}catch(e){alert('Function error: '+e.message)}}
 function removeTheorySeries(){project.series=project.series.filter(s=>!s.theory);project.activeSeries=Math.min(project.activeSeries,project.series.length-1);renderSeries();renderTable();plot();scheduleAutosave()}
 function syncSandboxPair(slider,numid){const n=$(numid);slider.oninput=()=>{n.value=slider.value;updateTheorySeries()};n.onchange=()=>{slider.value=n.value;updateTheorySeries()}}
 
@@ -5479,7 +5503,7 @@ function createReplicateSummarySeries(){
  const rows=replicateRows();if(!rows.length)return;
  const repeated=rows.filter(r=>r.n>1).length;if(!repeated){$('v7ReplicateResult').textContent='No repeated x groups were found at the current tolerance.';return}
  pushUndo();
- const s={id:crypto.randomUUID(),name:`Replicate summary — ${active().name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
+ const s={id:sgsUUID(),name:`Replicate summary — ${active().name}`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
   source:{kind:'v7-replicate-summary',sourceSeriesId:active().id,mode:$('v7ReplicateUncertainty').value},
   data:rows.map(r=>({x:r.x,y:r.y,dx:r.dx,dy:r.dy,excluded:false,replicates:r.n,sd:r.sd,sem:r.sem,halfRange:r.half}))};
  project.series.push(s);project.activeSeries=project.series.length-1;fitResult=null;analysisResults=[];renderSeries();renderTable();plot();scheduleAutosave();pipelineStep(`V7 replicate summary created from ${repeated} repeated measurement groups`);
@@ -5510,7 +5534,7 @@ function createPropagatedSeries(){
  try{
   const independent=$('v7PropIndependent').value,rows=pts.map((p,i)=>{const r=propagatedRow(p,expr);return{x:independent==='x'?p.x:i+1,y:r.value,dx:independent==='x'?(p.dx||0):0,dy:r.u,excluded:false}});
   const name=$('v7PropName').value.trim()||'Derived quantity',unit=$('v7PropUnit').value.trim();
-  pushUndo();project.series.push({id:crypto.randomUUID(),name:`${name} — propagated uncertainty`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
+  pushUndo();project.series.push({id:sgsUUID(),name:`${name} — propagated uncertainty`,visible:true,color:colors[project.series.length%colors.length],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,
    source:{kind:'v7-uncertainty-propagation',sourceSeriesId:active().id,formula:expr},data:rows});
   project.activeSeries=project.series.length-1;project.yLabel=name;project.yUnit=unit;if(independent==='index'){project.xLabel='Measurement number';project.xUnit=''}
   $('yLabel').value=project.yLabel;$('yUnit').value=project.yUnit;$('xLabel').value=project.xLabel;$('xUnit').value=project.xUnit;
@@ -5702,7 +5726,7 @@ $('projectFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=ne
  }
  syncErrorBarControlsState();renderSeries();renderTable();renderAnnotationList();renderHistory();syncPresentationUI();updateRelationshipWorkspaceButton();plot()}catch(err){alert('Could not load project file.')}};rd.readAsText(f)}
 $('csvFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const out=[];rd.result.trim().split(/\r?\n/).forEach(line=>{const p=line.split(',').map(s=>s.trim().replace(/^"|"$/g,'')),x=Number(p[0]),y=Number(p[1]);if(Number.isFinite(x)&&Number.isFinite(y))out.push({x,y,dx:Number.isFinite(Number(p[2]))?Number(p[2]):'',dy:Number.isFinite(Number(p[3]))?Number(p[3]):''})});if(out.length){active().data=out;renderTable();renderSeries();plot()}};rd.readAsText(f)}
-function newProject(){project={version:'6.0',title:'Experimental Data',xLabel:'x',yLabel:'y',xUnit:'',yUnit:'',series:[{id:crypto.randomUUID(),name:'Series 1',visible:true,color:colors[0],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,data:[]}],activeSeries:0,view:null,analysis:{},annotations:[],readOffs:[],history:[],pipeline:[],legend:{show:true,x:760,y:78},activity:{title:'',instructions:'',restrictions:{},appliedAt:null},science:{subject:null,module:null,derived:{},acidBase:{showIndicators:false},redox:{},potentiometric:{}},presentation:{showLegend:true,showLabels:true,showPoints:true,showFits:true,showAxes:true,showGrid:true,labelPositions:{},labelText:{},labelStyle:{fontSize:12,textColor:'#111827',background:'#fff7cc',border:'#cbd5e1'}},exercise:{hidden:false,prompt:''}};$('title').value=project.title;$('xLabel').value='x';$('yLabel').value='y';$('xUnit').value='';$('yUnit').value='';fitResult=null;renderSeries();renderTable();plot()}
+function newProject(){project={version:'6.0',title:'Experimental Data',xLabel:'x',yLabel:'y',xUnit:'',yUnit:'',series:[{id:sgsUUID(),name:'Series 1',visible:true,color:colors[0],connect:false,marker:'circle',markerSize:5,lineWidth:1.5,lineStyle:'solid',opacity:1,data:[]}],activeSeries:0,view:null,analysis:{},annotations:[],readOffs:[],history:[],pipeline:[],legend:{show:true,x:760,y:78},activity:{title:'',instructions:'',restrictions:{},appliedAt:null},science:{subject:null,module:null,derived:{},acidBase:{showIndicators:false},redox:{},potentiometric:{}},presentation:{showLegend:true,showLabels:true,showPoints:true,showFits:true,showAxes:true,showGrid:true,labelPositions:{},labelText:{},labelStyle:{fontSize:12,textColor:'#111827',background:'#fff7cc',border:'#cbd5e1'}},exercise:{hidden:false,prompt:''}};$('title').value=project.title;$('xLabel').value='x';$('yLabel').value='y';$('xUnit').value='';$('yUnit').value='';fitResult=null;renderSeries();renderTable();plot()}
 
 
 function toggleSidebar(){
